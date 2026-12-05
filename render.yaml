@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: clinicit-demo
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/clinics
+    envVars:
+      - key: DATABASE_URL
+        sync: false

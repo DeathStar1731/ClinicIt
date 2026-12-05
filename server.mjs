@@ -17,8 +17,19 @@ const seedClinics = [
   {id:5,name:'Clearview Eye Clinic',doctor:'Dr. Noah Williams',specialty:'Ophthalmology',emoji:'👁️',rating:4.7,reviews:98,distance:'2.4 mi',fee:95,tags:['Vision exams','Modern equipment'],slots:['9:00 AM','11:30 AM','2:00 PM']},
   {id:6,name:'Juniper Skin & Laser',doctor:'Dr. Elena Brooks',specialty:'Dermatology',emoji:'✨',rating:4.8,reviews:156,distance:'3.0 mi',fee:130,tags:['Cosmetic & medical','Accepting patients'],slots:['10:30 AM','1:30 PM','3:30 PM']}
 ];
-await mkdir(dataDir, { recursive: true });
-try { await readFile(dataFile); } catch { await writeFile(dataFile, JSON.stringify({ clinics: seedClinics, appointments: [] }, null, 2)); }
+let pool;
+if (process.env.DATABASE_URL) {
+  const { Pool } = await import('pg');
+  pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+  await pool.query('CREATE TABLE IF NOT EXISTS clinicit_state (id SMALLINT PRIMARY KEY CHECK (id = 1), state JSONB NOT NULL)');
+  await pool.query(
+    'INSERT INTO clinicit_state (id, state) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING',
+    [JSON.stringify({ clinics: seedClinics, appointments: [] })]
+  );
+} else {
+  await mkdir(dataDir, { recursive: true });
+  try { await readFile(dataFile); } catch { await writeFile(dataFile, JSON.stringify({ clinics: seedClinics, appointments: [] }, null, 2)); }
+}
 let writeQueue = Promise.resolve();
 let mutationQueue = Promise.resolve();
 function mutate(work) {
@@ -26,9 +37,16 @@ function mutate(work) {
   mutationQueue = task.catch(() => {});
   return task;
 }
-async function db() { return JSON.parse(await readFile(dataFile, 'utf8')); }
+async function db() {
+  if (pool) return (await pool.query('SELECT state FROM clinicit_state WHERE id = 1')).rows[0].state;
+  return JSON.parse(await readFile(dataFile, 'utf8'));
+}
 function save(state) {
   writeQueue = writeQueue.then(async () => {
+    if (pool) {
+      await pool.query('UPDATE clinicit_state SET state = $1::jsonb WHERE id = 1', [JSON.stringify(state)]);
+      return;
+    }
     const temp = `${dataFile}.${randomUUID()}.tmp`;
     await writeFile(temp, JSON.stringify(state, null, 2));
     await rename(temp, dataFile);

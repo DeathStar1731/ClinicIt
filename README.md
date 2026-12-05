@@ -8,7 +8,9 @@ Install Node.js 18 or newer, then run `npm start` from this folder. Open http://
 
 ## Deploying
 
-This app needs a Node.js host because its booking API runs in `server.mjs`; GitHub Pages alone cannot run it. Configure the host to run `npm start` and provide a persistent disk mounted at the app's `data` directory if you need the JSON bookings to survive restarts and redeploys. The host should set `PORT` when required. Do not commit `data/carely.json` or `.env` files; they are ignored by Git.
+This app needs a Node.js host because its booking API runs in `server.mjs`; GitHub Pages alone cannot run it. For shared online bookings, set `DATABASE_URL` to a PostgreSQL connection string. The app creates its `clinicit_state` table automatically and uses PostgreSQL whenever that setting is present. Without it, the app uses `data/carely.json` for local development. Keep database credentials in your host's secret environment variables; do not commit `.env` files or booking data.
+
+`render.yaml` defines a free Render web service. When creating it, connect this GitHub repository and supply `DATABASE_URL`. Render's free web services sleep when idle, and their local filesystem is temporary, so PostgreSQL is required to retain demo bookings across restarts. Free hosting is for demos, not production.
 
 ## Demo limitations
 
