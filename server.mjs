@@ -2,13 +2,14 @@ import http from 'node:http';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(root, 'public');
 const dataDir = path.join(root, 'data');
 const dataFile = path.join(dataDir, 'carely.json');
 const port = Number(process.env.PORT || 4173);
+const demoPassword = process.env.DEMO_PASSWORD || '';
 const seedClinics = [
   {id:1,name:'Greenpoint Family Health',doctor:'Dr. Maya Patel',specialty:'Primary care',emoji:'🏥',rating:4.9,reviews:248,distance:'0.8 mi',fee:85,tags:['Accepting new patients','Same-day visits'],slots:['10:30 AM','2:30 PM','4:00 PM']},
   {id:2,name:'Brightside Dental Studio',doctor:'Dr. Leo Chen',specialty:'Dentistry',emoji:'🦷',rating:4.8,reviews:186,distance:'1.2 mi',fee:110,tags:['Insurance accepted','Evening hours'],slots:['11:00 AM','1:30 PM','3:30 PM']},
@@ -68,6 +69,21 @@ function dateIsValid(date) {
 }
 const server = http.createServer(async (req, res) => {
   try {
+    if (demoPassword && req.headers['x-forwarded-proto'] !== 'https') {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('HTTPS is required.');
+      return;
+    }
+    if (demoPassword) {
+      const expected = `Basic ${Buffer.from(`clinicit:${demoPassword}`).toString('base64')}`;
+      const actual = req.headers.authorization || '';
+      const valid = actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
+      if (!valid) {
+        res.writeHead(401, { 'www-authenticate': 'Basic realm="ClinicIt demo", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8' });
+        res.end('Enter the ClinicIt demo username and password.');
+        return;
+      }
+    }
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'GET' && url.pathname === '/api/clinics') {
